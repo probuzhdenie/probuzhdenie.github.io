@@ -618,6 +618,41 @@ function sheetScale(width, height) {
   return Math.max(scale, 0.5);
 }
 
+function seamCut(canvas) {
+  const context = canvas.getContext("2d");
+  const { width, height } = canvas;
+  const top = Math.floor(height * 0.46);
+  const bottom = Math.ceil(height * 0.54);
+  if (!context || bottom - top < 2 || width < 8) return null;
+  const image = context.getImageData(0, top, width, bottom - top);
+  const samples = 80;
+  let best = 0;
+  let cut = -1;
+  for (let y = 0; y < image.height; y += 1) {
+    let white = 0;
+    for (let sample = 0; sample < samples; sample += 1) {
+      const x = Math.min(width - 1, Math.floor(((sample + 0.5) * width) / samples));
+      const index = (y * width + x) * 4;
+      const lum = image.data[index] * 0.3 + image.data[index + 1] * 0.59 + image.data[index + 2] * 0.11;
+      if (lum > 235) white += 1;
+    }
+    if (white > best) {
+      best = white;
+      cut = top + y;
+    }
+  }
+  if (best / samples < 0.92 || cut < 8 || height - cut < 8) return null;
+  return cut;
+}
+
+function cropCanvas(source, top, height) {
+  const canvas = window.document.createElement("canvas");
+  canvas.width = source.width;
+  canvas.height = height;
+  canvas.getContext("2d").drawImage(source, 0, top, source.width, height, 0, 0, source.width, height);
+  return canvas;
+}
+
 async function paintPage(page) {
   const base = page.getViewport({ scale: 1 });
   let scale = sheetScale(base.width, base.height);
@@ -632,10 +667,29 @@ async function paintPage(page) {
       continue;
     }
     await page.render({ canvasContext, viewport }).promise;
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
-    canvas.width = 0;
-    canvas.height = 0;
-    if (blob) return URL.createObjectURL(blob);
+    const cut = seamCut(canvas);
+    const parts = cut
+      ? [cropCanvas(canvas, 0, cut), cropCanvas(canvas, cut, canvas.height - cut)]
+      : [canvas];
+    if (cut) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    const sheets = [];
+    let failed = false;
+    for (const part of parts) {
+      const kind = part.width >= part.height * 0.95 ? "spread" : "page";
+      const blob = await new Promise((resolve) => part.toBlob(resolve, "image/jpeg", 0.86));
+      part.width = 0;
+      part.height = 0;
+      if (!blob) {
+        failed = true;
+        break;
+      }
+      sheets.push({ src: URL.createObjectURL(blob), kind });
+    }
+    if (!failed && sheets.length) return sheets;
+    sheets.forEach((sheet) => URL.revokeObjectURL(sheet.src));
     scale *= 0.6;
   }
   throw new Error("canvas");
@@ -673,9 +727,11 @@ function usePdfIssue() {
         for (let number = 1; number <= pdf.numPages; number += 1) {
           if (cancel) return;
           const page = await pdf.getPage(number);
-          const url = await paintPage(page);
-          urls.push(url);
-          pages.push(url);
+          const sheets = await paintPage(page);
+          sheets.forEach((sheet) => {
+            urls.push(sheet.src);
+            pages.push(sheet);
+          });
           if (!cancel) setState({ ready: true, pages: pages.slice() });
         }
         if (!cancel) issueCache = pages.slice();
@@ -695,23 +751,44 @@ function usePdfIssue() {
 
 function PdfPaper({ pages }) {
   const sheets = [];
-  const list = pages.length % 2 === 0 ? pages : [...pages, null];
-  for (let index = 0; index < list.length; index += 2) {
-    sheets.push([list[index], list[index + 1]]);
-  }
+  const loose = [];
+  const flush = () => {
+    if (!loose.length) return;
+    const list = loose.length % 2 === 0 ? loose.splice(0) : [...loose.splice(0), null];
+    for (let index = 0; index < list.length; index += 2) {
+      sheets.push({ kind: "pair", pages: [list[index], list[index + 1]] });
+    }
+  };
+  pages.forEach((sheet) => {
+    if (sheet.kind === "spread") {
+      flush();
+      sheets.push(sheet);
+      return;
+    }
+    loose.push(sheet.src);
+  });
+  flush();
 
-  return sheets.map((pair, spreadIndex) => (
-    <div className="paper-spread" key={spreadIndex}>
-      {pair.map((src, side) => {
-        const folio = spreadIndex * 2 + side + 1;
-        return (
-          <article className="paper-page pdf-page" key={folio}>
-            {src ? <img className="pdf-sheet" src={src} alt="" /> : null}
-            <p className={`paper-folio${side === 1 ? " paper-folio-right" : ""}`}>{folio}</p>
-          </article>
-        );
-      })}
-    </div>
+  return sheets.map((sheet, spreadIndex) => (
+    sheet.kind === "spread" ? (
+      <div className="paper-spread" key={spreadIndex}>
+        <article className="paper-page pdf-page pdf-spread">
+          <img className="pdf-sheet" src={sheet.src} alt="" />
+        </article>
+      </div>
+    ) : (
+      <div className="paper-spread" key={spreadIndex}>
+        {sheet.pages.map((src, side) => {
+          const folio = spreadIndex * 2 + side + 1;
+          return (
+            <article className="paper-page pdf-page" key={folio}>
+              {src ? <img className="pdf-sheet" src={src} alt="" /> : null}
+              <p className={`paper-folio${side === 1 ? " paper-folio-right" : ""}`}>{folio}</p>
+            </article>
+          );
+        })}
+      </div>
+    )
   ));
 }
 

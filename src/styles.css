@@ -1984,6 +1984,10 @@ blockquote cite {
   padding: 16px 16px 28px;
 }
 
+.pdf-spread {
+  grid-column: 1 / -1;
+}
+
 .pdf-sheet {
   display: block;
   width: 100%;
