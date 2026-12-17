@@ -588,7 +588,7 @@ blockquote p {
 
 .about.has-gallery {
   align-items: flex-start;
-  padding: 72px 0 64px;
+  padding: 72px 0 0;
 }
 
 .about.has-gallery .about-layout {
@@ -604,6 +604,10 @@ blockquote p {
 .about.has-gallery .about-lead {
   max-width: none;
   margin-top: 10px;
+}
+
+.about-lead + .about-lead {
+  margin-top: 14px;
 }
 
 .about-gallery {
@@ -627,7 +631,7 @@ blockquote p {
 .about-stage {
   position: relative;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1.575 / 1;
   border-radius: 12px;
   background: transparent;
 }
@@ -636,8 +640,8 @@ blockquote p {
   position: absolute;
   left: 0;
   right: 0;
-  top: 14%;
-  height: 64%;
+  top: 16.54%;
+  height: 75.59%;
   overflow: hidden;
 }
 
@@ -672,7 +676,7 @@ blockquote p {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 8%;
+  bottom: 10px;
   margin: 0;
   color: var(--muted);
   font-size: 13px;
@@ -685,7 +689,9 @@ blockquote p {
 .inside {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  min-height: 0;
+  padding: 28px 0 64px;
   background: var(--parchment);
 }
 
@@ -1752,6 +1758,10 @@ blockquote cite {
   .screen:not(.footer) {
     min-height: 100vh;
     min-height: 100svh;
+  }
+
+  .screen.inside {
+    min-height: 0;
   }
 
   .hero {

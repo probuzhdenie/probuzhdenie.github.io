@@ -33,11 +33,7 @@ async function measureTurns(bytes) {
   pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(
     require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs'),
   ).href;
-  const worker = await createWorker('osd', 0, {
-    langPath: LANG_PATH,
-    cachePath: path.join(os.tmpdir(), 'esvetvisit-tess'),
-    gzip: true,
-  });
+  let workerPromise;
   let task;
   try {
     task = pdfjs.getDocument({
@@ -50,17 +46,37 @@ async function measureTurns(bytes) {
     const turns = [];
     for (let number = 1; number <= pdf.numPages; number += 1) {
       const page = await pdf.getPage(number);
-      turns.push(await measurePage(page, worker, pdfjs, number));
+      try {
+        turns.push(await measurePage(page, pdfjs, number, () => workerPromise ||= openWorker()));
+      } finally {
+        page.cleanup();
+      }
     }
     return turns;
   } finally {
-    await worker.terminate();
+    if (workerPromise) await (await workerPromise).terminate();
     await task?.destroy();
   }
 }
 
-async function measurePage(page, worker, pdfjs, number) {
-  const image = await pageImage(page, pdfjs, number);
+function openWorker() {
+  return createWorker('osd', 0, {
+    langPath: LANG_PATH,
+    cachePath: path.join(os.tmpdir(), 'esvetvisit-tess'),
+    gzip: true,
+  });
+}
+
+async function measurePage(page, pdfjs, number, workerForScan) {
+  const image = await largestImage(page, pdfjs);
+  if (!image || !coversPage(page, image)) {
+    console.log(`Страница ${number}: свёрстана, поворот не меняю.`);
+    return 0;
+  }
+  if (image.kind !== 2 && image.kind !== 3) {
+    throw new Error(`Страница ${number} записана в формате, который бот не может повернуть.`);
+  }
+  const worker = await workerForScan();
   const dpi = pageDpi(page, image);
   const primary = await readSample(image, page.rotate, dpi, worker, LONG_SIDE);
   let chosen = primary;
@@ -73,6 +89,17 @@ async function measurePage(page, worker, pdfjs, number) {
   if (chosen.degrees == null || chosen.confidence < MIN_CONFIDENCE) throw unsure(number);
   console.log(`Страница ${number}: ещё ${chosen.degrees}°, уверенность ${chosen.confidence.toFixed(1)}.`);
   return chosen.degrees;
+}
+
+export function coversPage(page, image) {
+  const view = page.getViewport({ scale: 1 });
+  const quarter = normalize(page.rotate) / 90;
+  const rotatedW = quarter % 2 ? image.height : image.width;
+  const rotatedH = quarter % 2 ? image.width : image.height;
+  if (!view.width || !view.height || !rotatedW || !rotatedH) return false;
+  const aspect = (rotatedW / rotatedH) / (view.width / view.height);
+  const fills = rotatedW >= view.width && rotatedH >= view.height;
+  return fills && aspect > 0.9 && aspect < 1.11;
 }
 
 function unsure(number) {
@@ -92,7 +119,7 @@ async function readSample(image, rotation, dpi, worker, longest) {
   };
 }
 
-async function pageImage(page, pdfjs, number) {
+async function largestImage(page, pdfjs) {
   const ops = await page.getOperatorList();
   let best = null;
   let bestArea = 0;
@@ -101,15 +128,11 @@ async function pageImage(page, pdfjs, number) {
     if (fn !== pdfjs.OPS.paintImageXObject && fn !== pdfjs.OPS.paintJpegXObject) continue;
     const name = ops.argsArray[index][0];
     const image = await new Promise((resolve) => page.objs.get(name, resolve));
-    if (!image?.data || !image.width || !image.height) continue;
+    if (!image?.width || !image.height) continue;
     const area = image.width * image.height;
     if (area <= bestArea) continue;
     best = image;
     bestArea = area;
-  }
-  if (!best) throw new Error(`На странице ${number} нет изображения, по которому можно определить поворот.`);
-  if (best.kind !== 2 && best.kind !== 3) {
-    throw new Error(`Страница ${number} записана в формате, который бот не может повернуть.`);
   }
   return best;
 }
