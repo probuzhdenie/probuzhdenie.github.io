@@ -609,13 +609,25 @@ function useReveal() {
   }, []);
 }
 
-function sheetScale(width, height) {
-  const cssWidth = Math.min(window.innerWidth || 390, 900);
+const PREVIEW_LONG = 2400;
+const READING_LONG = 5200;
+
+function fitScale(width, height, longestCap) {
+  const cssWidth = Math.min(window.innerWidth || 390, 1080);
   const pixels = cssWidth * Math.min(window.devicePixelRatio || 1, 2);
   let scale = pixels / width;
   const longest = Math.max(width, height) * scale;
-  if (longest > 1600) scale *= 1600 / longest;
+  if (longest > longestCap) scale *= longestCap / longest;
   return Math.max(scale, 0.5);
+}
+
+function readingScale(width, height) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const view = Math.max(window.innerWidth || 390, window.innerHeight || 700);
+  let scale = (view * dpr * 2.2) / width;
+  const longest = Math.max(width, height) * scale;
+  if (longest > READING_LONG) scale *= READING_LONG / longest;
+  return Math.max(scale, 1);
 }
 
 function seamCut(canvas) {
@@ -653,9 +665,13 @@ function cropCanvas(source, top, height) {
   return canvas;
 }
 
-async function paintPage(page) {
+function canvasBlob(canvas, quality) {
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+}
+
+async function paintPage(page, pageNumber) {
   const base = page.getViewport({ scale: 1 });
-  let scale = sheetScale(base.width, base.height);
+  let scale = fitScale(base.width, base.height, PREVIEW_LONG);
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const viewport = page.getViewport({ scale });
     const canvas = window.document.createElement("canvas");
@@ -668,25 +684,33 @@ async function paintPage(page) {
     }
     await page.render({ canvasContext, viewport }).promise;
     const cut = seamCut(canvas);
-    const parts = cut
-      ? [cropCanvas(canvas, 0, cut), cropCanvas(canvas, cut, canvas.height - cut)]
-      : [canvas];
+    const pieces = cut
+      ? [
+        { canvas: cropCanvas(canvas, 0, cut), crop: { y: 0, height: cut / canvas.height } },
+        { canvas: cropCanvas(canvas, cut, canvas.height - cut), crop: { y: cut / canvas.height, height: 1 - cut / canvas.height } },
+      ]
+      : [{ canvas, crop: { y: 0, height: 1 } }];
     if (cut) {
       canvas.width = 0;
       canvas.height = 0;
     }
     const sheets = [];
     let failed = false;
-    for (const part of parts) {
-      const kind = part.width >= part.height * 0.95 ? "spread" : "page";
-      const blob = await new Promise((resolve) => part.toBlob(resolve, "image/jpeg", 0.86));
-      part.width = 0;
-      part.height = 0;
+    for (const piece of pieces) {
+      const kind = piece.canvas.width >= piece.canvas.height * 0.95 ? "spread" : "page";
+      const blob = await canvasBlob(piece.canvas, 0.86);
+      piece.canvas.width = 0;
+      piece.canvas.height = 0;
       if (!blob) {
         failed = true;
         break;
       }
-      sheets.push({ src: URL.createObjectURL(blob), kind });
+      sheets.push({
+        src: URL.createObjectURL(blob),
+        kind,
+        pageNumber,
+        crop: piece.crop,
+      });
     }
     if (!failed && sheets.length) return sheets;
     sheets.forEach((sheet) => URL.revokeObjectURL(sheet.src));
@@ -695,7 +719,40 @@ async function paintPage(page) {
   throw new Error("canvas");
 }
 
+async function paintReading(page, crop) {
+  const base = page.getViewport({ scale: 1 });
+  const cropWidth = base.width;
+  const cropHeight = base.height * crop.height;
+  let scale = readingScale(cropWidth, cropHeight);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const viewport = page.getViewport({ scale });
+    const offsetY = Math.round(viewport.height * crop.y);
+    const height = Math.max(1, Math.round(viewport.height * crop.height));
+    const canvas = window.document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = height;
+    const canvasContext = canvas.getContext("2d");
+    if (!canvasContext) {
+      scale *= 0.6;
+      continue;
+    }
+    await page.render({
+      canvasContext,
+      viewport,
+      transform: [1, 0, 0, 1, 0, -offsetY],
+    }).promise;
+    const blob = await canvasBlob(canvas, 0.92);
+    canvas.width = 0;
+    canvas.height = 0;
+    if (blob) return URL.createObjectURL(blob);
+    scale *= 0.6;
+  }
+  throw new Error("canvas");
+}
+
 let issueCache = null;
+let issueDocument = null;
+const readingCache = new Map();
 
 function usePdfIssue() {
   const [state, setState] = useState(
@@ -723,11 +780,12 @@ function usePdfIssue() {
         });
         const pdf = await documentTask.promise;
         if (cancel) return;
+        issueDocument = pdf;
         const pages = [];
         for (let number = 1; number <= pdf.numPages; number += 1) {
           if (cancel) return;
           const page = await pdf.getPage(number);
-          const sheets = await paintPage(page);
+          const sheets = await paintPage(page, number);
           sheets.forEach((sheet) => {
             urls.push(sheet.src);
             pages.push(sheet);
@@ -741,15 +799,26 @@ function usePdfIssue() {
     })();
     return () => {
       cancel = true;
-      documentTask?.destroy();
-      if (!issueCache) urls.forEach((url) => URL.revokeObjectURL(url));
+      if (!issueCache) {
+        issueDocument = null;
+        documentTask?.destroy();
+        urls.forEach((url) => URL.revokeObjectURL(url));
+      }
     };
   }, []);
 
   return state;
 }
 
-function PdfPaper({ pages }) {
+function SheetButton({ sheet, label, onZoom }) {
+  return (
+    <button className="pdf-zoom-hit" type="button" onClick={() => onZoom(sheet)} aria-label={label}>
+      <img className="pdf-sheet" src={sheet.src} alt="" />
+    </button>
+  );
+}
+
+function PdfPaper({ pages, onZoom }) {
   const sheets = [];
   const loose = [];
   const flush = () => {
@@ -765,7 +834,7 @@ function PdfPaper({ pages }) {
       sheets.push(sheet);
       return;
     }
-    loose.push(sheet.src);
+    loose.push(sheet);
   });
   flush();
 
@@ -773,16 +842,16 @@ function PdfPaper({ pages }) {
     sheet.kind === "spread" ? (
       <div className="paper-spread" key={spreadIndex}>
         <article className="paper-page pdf-page pdf-spread">
-          <img className="pdf-sheet" src={sheet.src} alt="" />
+          <SheetButton sheet={sheet} label="Увеличить разворот" onZoom={onZoom} />
         </article>
       </div>
     ) : (
       <div className="paper-spread" key={spreadIndex}>
-        {sheet.pages.map((src, side) => {
+        {sheet.pages.map((page, side) => {
           const folio = spreadIndex * 2 + side + 1;
           return (
             <article className="paper-page pdf-page" key={folio}>
-              {src ? <img className="pdf-sheet" src={src} alt="" /> : null}
+              {page ? <SheetButton sheet={page} label="Увеличить страницу" onZoom={onZoom} /> : null}
               <p className={`paper-folio${side === 1 ? " paper-folio-right" : ""}`}>{folio}</p>
             </article>
           );
@@ -794,7 +863,46 @@ function PdfPaper({ pages }) {
 
 function Newspaper({ onClose }) {
   const stackRef = useRef(null);
+  const zoomToken = useRef(0);
   const { ready, pages } = usePdfIssue();
+  const [zoom, setZoom] = useState(null);
+  const [zoomFactor, setZoomFactor] = useState(1.75);
+  const [zoomPixels, setZoomPixels] = useState(0);
+
+  async function openZoom(sheet) {
+    const token = zoomToken.current + 1;
+    zoomToken.current = token;
+    const key = `${sheet.pageNumber}:${sheet.crop.y.toFixed(4)}:${sheet.crop.height.toFixed(4)}`;
+    setZoomFactor(1.75);
+    setZoomPixels(0);
+    setZoom({ src: readingCache.get(key) || sheet.src, reading: readingCache.has(key) });
+    if (readingCache.has(key) || !issueDocument) return;
+    try {
+      const page = await issueDocument.getPage(sheet.pageNumber);
+      const src = await paintReading(page, sheet.crop);
+      readingCache.set(key, src);
+      if (zoomToken.current === token) setZoom({ src, reading: true });
+    } catch {
+      if (zoomToken.current === token) setZoom((current) => current);
+    }
+  }
+
+  function closeZoom() {
+    zoomToken.current += 1;
+    setZoom(null);
+  }
+
+  useEffect(() => {
+    if (!zoom) return undefined;
+    const onKey = (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      closeZoom();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [zoom]);
 
   useLayoutEffect(() => {
     const stack = stackRef.current;
@@ -826,8 +934,11 @@ function Newspaper({ onClose }) {
     };
   }, [ready, pages]);
 
+  const zoomWidth = Math.round(Math.max(280, (typeof window !== "undefined" ? window.innerWidth : 390) - 32) * zoomFactor);
+
   return (
     <div className="paper-view" role="dialog" aria-modal="true" aria-label="Наша газета">
+      {!zoom && <p className="paper-hint">Нажмите на разворот, чтобы читать</p>}
       <button className="paper-close" type="button" onClick={onClose}>
         Закрыть
       </button>
@@ -841,7 +952,7 @@ function Newspaper({ onClose }) {
       )}
       <div className="paper-scroll" onClick={onClose}>
         <div className="paper-stack" ref={stackRef} onClick={(event) => event.stopPropagation()}>
-        {ready && pages?.length ? <PdfPaper pages={pages} /> : ready && (
+        {ready && pages?.length ? <PdfPaper pages={pages} onZoom={openZoom} /> : ready && (
           <div className="paper-spread">
             <article className="paper-page paper-notice">
               <p>Ведутся технические работы.</p>
@@ -851,6 +962,35 @@ function Newspaper({ onClose }) {
         )}
         </div>
       </div>
+      {zoom && (
+        <div className="paper-zoom" role="dialog" aria-label="Увеличенный разворот">
+          <div className="paper-zoom-bar">
+            <button className="paper-close paper-zoom-back" type="button" onClick={closeZoom}>
+              К выпуску
+            </button>
+            <div className="paper-zoom-tools">
+              <button className="paper-close" type="button" onClick={() => setZoomFactor((value) => Math.max(1, Math.round((value - 0.25) * 100) / 100))} aria-label="Меньше">
+                −
+              </button>
+              <button className="paper-close" type="button" onClick={() => setZoomFactor((value) => Math.min(3, Math.round((value + 0.25) * 100) / 100))} aria-label="Больше">
+                +
+              </button>
+              <button className="paper-close" type="button" onClick={onClose}>
+                Закрыть
+              </button>
+            </div>
+          </div>
+          <div className="paper-zoom-scroll">
+            <img
+              src={zoom.src}
+              alt=""
+              style={{ width: `${zoomPixels ? Math.min(zoomWidth, zoomPixels) : zoomWidth}px` }}
+              onLoad={(event) => setZoomPixels(event.currentTarget.naturalWidth)}
+            />
+            {!zoom.reading && <p className="paper-zoom-status">Делаем чётче</p>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
