@@ -14,9 +14,9 @@ const vkLink = pub("images/vk.jpg");
 const rutubeLink = pub("images/rt.jpg");
 const youtubeLink = pub("images/yt.jpg");
 const svetBg = pub("images/svet.jpg");
+const aboutBg = pub("images/self.jpg");
 const heroBg = pub("images/cross.jpg");
 const pastorPhoto = pub("images/pastor.jpg");
-const visitBg = pub("images/ascension.jpg");
 
 const GALLERY = galleryFiles.map((photo) => pub(photo.full));
 
@@ -1190,16 +1190,25 @@ export default function App() {
       </section>
 
       <section className={`screen about${GALLERY.length ? " has-gallery" : ""}`} id="about">
-        <div className="wrap about-layout" data-reveal>
-          <div className="about-copy">
-            <p className="kicker">{copy.aboutKicker}</p>
-            {copy.about.map((paragraph) => (
-              <p className="about-lead" key={paragraph}>
-                {paragraph}
-              </p>
-            ))}
+        <div className="about-story">
+          <div
+            className="about-bg"
+            style={{ backgroundImage: `url(${aboutBg})` }}
+            aria-hidden="true"
+          />
+        </div>
+        {GALLERY.length > 0 && (
+          <div className="about-gallery-wrap" data-reveal>
+            <AboutCarousel photos={GALLERY} />
           </div>
-          {GALLERY.length > 0 && <AboutCarousel photos={GALLERY} />}
+        )}
+        <div className="about-copy" data-reveal>
+          <p className="kicker">{copy.aboutKicker}</p>
+          {copy.about.map((paragraph) => (
+            <p className="about-lead" key={paragraph}>
+              {paragraph}
+            </p>
+          ))}
         </div>
       </section>
 
@@ -1260,11 +1269,6 @@ export default function App() {
       </section>
 
       <section className="screen visit" id="visit">
-        <div
-          className="visit-bg"
-          style={{ backgroundImage: `url(${visitBg})` }}
-          aria-hidden="true"
-        />
         <div className="wrap visit-layout" data-reveal>
           <p className="kicker">{copy.visitKicker}</p>
           <h2>{copy.visitTitle}</h2>
