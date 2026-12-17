@@ -1676,6 +1676,25 @@ blockquote cite {
     width: 100%;
   }
 
+  .about-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    aspect-ratio: auto;
+    overflow: visible;
+  }
+
+  .about-viewport {
+    position: relative;
+    top: auto;
+    height: 46vw;
+    max-height: 280px;
+  }
+
+  .about-index {
+    position: static;
+  }
+
   .inside h2 {
     font-size: 20px;
   }
