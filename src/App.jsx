@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import galleryFiles from "virtual:gallery";
 import verses from "./data/verses-list.json";
+import * as copy from "./copy.js";
 
 const pub = (file) => `${import.meta.env.BASE_URL}${file}`;
 
@@ -19,15 +20,11 @@ const visitBg = pub("images/ascension.jpg");
 
 const GALLERY = galleryFiles.map((photo) => pub(photo.full));
 
-const MAP_URL =
-  "https://yandex.ru/maps/?ll=44.741985%2C48.803119&z=17&pt=44.741985%2C48.803119%2Cpm2rdm&mode=whatshere&whatshere%5Bpoint%5D=44.741985%2C48.803119&whatshere%5Bzoom%5D=17";
+const MAP_URL = copy.mapUrl;
 
 const SCRIPT_URL = import.meta.env.VITE_GAS_URL;
 const MIN_NOTE_AGE_MS = 3000;
-const NOTE_KINDS = [
-  { id: "pastor", label: "Обращение к Пастырьу" },
-  { id: "prayer", label: "Молитвенная записка" },
-];
+const NOTE_KINDS = copy.noteKinds;
 
 async function requestToken() {
   if (!SCRIPT_URL) throw new Error("send failed");
@@ -104,9 +101,8 @@ function CrossMark({ className }) {
   );
 }
 
-const SHARE_TITLE = "Храм Свет Евангелия в Волжском";
-const SHARE_TEXT =
-  "Богослужение каждое воскресенье в 10:00. г. Волжский, ул. Комсомольская, 22а";
+const SHARE_TITLE = copy.shareTitle;
+const SHARE_TEXT = copy.shareText;
 
 function nextVerseIndex() {
   const key = "verse-index";
@@ -233,58 +229,23 @@ function ShareButton({ onBeforeShare }) {
   );
 }
 
-const LINKS = [
-  {
-    id: "email",
-    label: "Электронная почта",
-    href: "#write",
-    icon: emailLink,
-  },
-  {
-    id: "vk",
-    label: "ВКонтакте",
-    href: "https://vk.ru/probuzhdenierossii",
-    icon: vkLink,
-  },
-  {
-    id: "rutube",
-    label: "Rutube",
-    href: "https://rutube.ru/channel/34502812/",
-    icon: rutubeLink,
-  },
-  {
-    id: "youtube",
-    label: "YouTube",
-    href: "https://www.youtube.com/@ProbuzhdenieChristian",
-    icon: youtubeLink,
-  },
-];
+const LINK_ICONS = {
+  email: emailLink,
+  vk: vkLink,
+  rutube: rutubeLink,
+  youtube: youtubeLink,
+};
 
-const INSIDE = [
-  { kicker: "Молитва", title: "Часовня и святая вода", icon: chapelIcon },
-  { kicker: "Для детей", title: "Воскресная школа", icon: bookIcon },
-  { kicker: "Причастие", title: "Молитвенные собрания", icon: altarIcon },
-  { kicker: "Христианское кафе", title: "Чаепитие и общение", icon: cupIcon },
-];
+const LINKS = copy.links.map((item) => ({ ...item, icon: LINK_ICONS[item.id] }));
 
-const VISIT = [
-  {
-    title: "Приходите на служение",
-    text: "Приходите сами и приводите друзей и близких",
-  },
-  {
-    title: "Слушайте слово Божие",
-    text: "Проповедь Пастырьа и братьев",
-  },
-  {
-    title: "Молимся за нужды",
-    text: "Подайте записку о молитве за Ваши нужды, и церковь будет молиться за них",
-  },
-  {
-    title: "Оставайтесь на чай",
-    text: "Общение после служения",
-  },
-];
+const INSIDE_ICONS = [chapelIcon, bookIcon, altarIcon, cupIcon];
+
+const INSIDE = copy.inside.map((item, index) => ({
+  ...item,
+  icon: INSIDE_ICONS[index],
+}));
+
+const VISIT = copy.visit;
 
 function useReducedMotion() {
   const [reduce, setReduce] = useState(false);
@@ -966,22 +927,23 @@ export default function App() {
         <div className="hero-stage">
           <div className="hero-left" data-reveal>
             <p className="hero-kicker">
-              Служба по воскресеньям
-              <br />в городе Волжском в 10:00 с 1990 года
+              {copy.heroKicker[0]}
+              <br />
+              {copy.heroKicker[1]}
             </p>
             <h1>
-              <span>Храм</span>
-              <span>Свет</span>
-              <span>Евангелия</span>
+              {copy.heroTitle.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
             </h1>
           </div>
           <div className="hero-gap" aria-hidden="true" />
           <p className="hero-call" data-reveal>
-            Пробуждение и возрождение России реально!
+            {copy.heroCall[0]}
             <br />
-            Для этого есть мы, и наша вера в нашего спасителя Иисуса Христа!           
+            {copy.heroCall[1]}
             <br />
-            Присоединяйся и ты!
+            {copy.heroCall[2]}
           </p>
         </div>
         <Ornament />
@@ -1013,38 +975,12 @@ export default function App() {
       <section className={`screen about${GALLERY.length ? " has-gallery" : ""}`} id="about">
         <div className="wrap about-layout" data-reveal>
           <div className="about-copy">
-            <p className="kicker">Вместе с 1990 года</p>
-            <p className="about-lead">
-              Централизованная религиозная организация — Объединение Церквей
-              Евангельских Христиан «Пробуждение Христианства» г. Волжский,
-              Волгоградская область.
-            </p>
-            <p className="about-lead">
-              Евангельская церковь «Свет Евангелия» ведет свою историю с 1990
-              года. Она зародилась в переломную эпоху, когда привычный уклад
-              жизни менялся, а в обществе царил глубокий духовный поиск. В те
-              неспокойные времена, когда у людей ушла почва из-под ног, церковь
-              стала для многих первым островком веры и надежды. В 2026 году
-              храм встречает свое 36-летие со дня основания — это десятилетия
-              непрерывного и преданного служения.
-            </p>
-            <p className="about-lead">
-              За эти годы в церкви сформировался особый, глубоко уважительный
-              подход к каждому человеку. Главная миссия «Свет Евангелия» — это
-              духовное окормление и забота. Церковь дает людям ту самую духовную
-              пищу, в которой они нуждаются, помогая находить ответы на сложные
-              жизненные вопросы, решать семейные и бытовые трудности.
-            </p>
-            <p className="about-lead">
-              Двери церкви открыты для всех, кто ищет духовного наставничества и
-              отцовской защиты. История этого храма — это история сохранения
-              чистоты слова и простоты формы. Проповедь здесь обращена прежде
-              всего к сердцам, следуя примеру Христа, который учил не только в
-              стенах храма, но и с горы. Сегодня «Свет Евангелия» продолжает
-              оставаться тем местом, где любого человека встречают с открытым
-              сердцем и теплом, объединяя людей любовью к единой и неделимой
-              христианской вере.
-            </p>
+            <p className="kicker">{copy.aboutKicker}</p>
+            {copy.about.map((paragraph) => (
+              <p className="about-lead" key={paragraph}>
+                {paragraph}
+              </p>
+            ))}
           </div>
           {GALLERY.length > 0 && <AboutCarousel photos={GALLERY} />}
         </div>
@@ -1057,10 +993,11 @@ export default function App() {
           aria-hidden="true"
         />
         <div className="wrap inside-layout" data-reveal>
-          <p className="kicker center">Внутри храма</p>
+          <p className="kicker center">{copy.insideKicker}</p>
           <h2>
-            <span>Часовня, воскресная школа, молитвенные собрания,</span>
-            <span>христианское кафе, молодежные встречи</span>
+            {copy.insideTitle.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
           </h2>
           <div className="inside-grid">
             {INSIDE.map((item) => (
@@ -1081,66 +1018,25 @@ export default function App() {
           className="pastor-photo"
           data-reveal="photo"
           role="img"
-          aria-label="Пастырь Кладов Сергей Юрьевич"
+          aria-label={copy.pastorAria}
           style={{ backgroundImage: `url(${pastorPhoto})` }}
         />
         <div className="pastor-body" data-reveal>
-          <p className="kicker">О нашем пастыре</p>
-          <h2>Кладов Сергей Юрьевич</h2>
-          <p className="role">Пастырь церкви</p>
-          <p>
-            Жизнь Сергея Юрьевича с ранних лет была связана с дисциплиной,
-            служением и поиском истины, а за плечами — богатый путь, который
-            начинался отнюдь не с богословия. Он вырос в семье военного, от
-            которого перенял волю, неуклонное стремление к цели и спортивную
-            закалку. В юности он серьезно занимался боксом, отстаивая честь
-            родного Волжского на областных соревнованиях.
-          </p>
-          <p>
-            Военная карьера была для него естественным продолжением. Срочную
-            службу он проходил в морской пехоте, в отделении легководолазов.
-            География его службы впечатляет: Мексика, Колумбия, Куба, а затем и
-            африканские страны — Алжир, Тунис, Марокко, Египет.
-          </p>
-          <p>
-            Однако судьба уготовила ему иной поворот. Воспитанный глубоко
-            верующей матерью, перед поступлением в училище он по ее
-            благословению отправился в Волгоград. Посещение храмов,
-            прослушивание песнопений, знакомых с детства, и последовавшее за
-            этим покаяние произвели на него глубочайшее потрясение. Именно
-            тогда он осознал, что хочет стать офицером не в привычном
-            понимании, а посвятить свою жизнь служению Богу.
-          </p>
-          <p>
-            Знакомство со своей супругой — Верой произошло в
-            волгоградском "Доме молитв" в 1977 году. Вместе они уже более 40
-            лет, воспитали шестерых детей и сегодня радуются десяти внукам.
-          </p>
-          <p>
-            Свое призвание настоятель видит в отцовстве — как в родной семье,
-            так и в духовной. В своей церкви он открыт для каждого, кто ищет
-            наставничества. Он не стремится завлечь людей, но дает им глубокую
-            духовную пищу и помогает решать насущные вопросы. Двадцать лет он
-            прослужил полковым священником и по сей день продолжает работать с
-            военными, школами и молодежью.
-          </p>
-          <p>
-            Пастырь считает себя патриотом и человеком, который дорожит
-            наследием своих предков. Он мечтает о возрождении российского
-            богословия и с большим уважением относится к христианским традициям,
-            сохраняя чистоту слова и простоту формы. Он — человек, за которого
-            говорят его дела, и наставник, в котором многие обрели того самого
-            духовного отца.
-          </p>
+          <p className="kicker">{copy.pastorKicker}</p>
+          <h2>{copy.pastorName}</h2>
+          <p className="role">{copy.pastorRole}</p>
+          {copy.pastor.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
           <blockquote>
             <CrossMark className="quote-cross" />
             <div>
               <p>
-                встань спящий и воскресни из
+                {copy.pastorVerse.lines[0]}
                 <br />
-                мертвых и осветит тебя христос
+                {copy.pastorVerse.lines[1]}
               </p>
-              <cite>Ефесянам 5:14</cite>
+              <cite>{copy.pastorVerse.cite}</cite>
             </div>
           </blockquote>
         </div>
@@ -1153,8 +1049,8 @@ export default function App() {
           aria-hidden="true"
         />
         <div className="wrap visit-layout" data-reveal>
-          <p className="kicker">Ваш первый визит</p>
-          <h2>Как проходит воскресенье</h2>
+          <p className="kicker">{copy.visitKicker}</p>
+          <h2>{copy.visitTitle}</h2>
           <ol>
             {VISIT.map((step, index) => (
               <li key={step.title}>
@@ -1178,31 +1074,31 @@ export default function App() {
           aria-hidden="true"
         />
         <div className="wrap contacts-grid" data-reveal>
-          <p className="kicker">Контакты</p>
+          <p className="kicker">{copy.contactsKicker}</p>
           <h2>
-            Приходите на
+            {copy.contactsTitle[0]}
             <br />
-            богослужение
-            <span className="contacts-time">каждое воскресенье в 10:00</span>
+            {copy.contactsTitle[1]}
+            <span className="contacts-time">{copy.contactsTime}</span>
           </h2>
           <div className="contact-blocks">
             <div className="contact-block">
-              <p className="contact-label">Адрес</p>
+              <p className="contact-label">{copy.addressLabel}</p>
               <p>
-                Волгоградская область, г. Волжский,
+                {copy.addressLines[0]}
                 <br />
-                ул. Комсомольская, 22а
+                {copy.addressLines[1]}
               </p>
             </div>
             <div className="contact-block">
-              <p className="contact-label">Почта</p>
+              <p className="contact-label">{copy.emailLabel}</p>
               <p>
-                <a href="mailto:k253vo@mail.ru">k253vo@mail.ru</a>
+                <a href={`mailto:${copy.email}`}>{copy.email}</a>
               </p>
             </div>
             <div className="contact-block">
-              <p className="contact-label">Храм открыт</p>
-              <p>Ежедневно с 9:00–20:00</p>
+              <p className="contact-label">{copy.hoursLabel}</p>
+              <p>{copy.hours}</p>
             </div>
             <a
               className="gold-button map-button"
@@ -1210,7 +1106,7 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Как нас найти
+              {copy.mapLabel}
             </a>
           </div>
           <form className="card" id="write" onSubmit={onSubmit}>
@@ -1306,42 +1202,44 @@ export default function App() {
           <div className="footer-grid">
             <div>
               <p className="footer-brand">
-                <span className="light">Храм</span> <span>Свет</span>
+                <span className="light">{copy.heroTitle[0]}</span>{" "}
+                <span>{copy.heroTitle[1]}</span>
               </p>
-              <p className="footer-brand second">Евангелия</p>
+              <p className="footer-brand second">{copy.heroTitle[2]}</p>
             </div>
             <div>
-              <h2>Богослужения</h2>
+              <h2>{copy.servicesTitle}</h2>
               <ul>
-                <li>Воскресная служба — вс 10:00</li>
-                <li>Всенощная молитва — пт 22:00</li>
+                {copy.services.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
               </ul>
             </div>
             <div>
-              <h2>Приход</h2>
+              <h2>{copy.parishTitle}</h2>
               <ul>
-                <li>Певческая группа</li>
-                <li>Воскресная школа</li>
-                <li>Милосердие</li>
+                {copy.parish.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
               </ul>
             </div>
             <div>
-              <h2>Контакты</h2>
+              <h2>{copy.contactsKicker}</h2>
               <ul>
                 <li>
-                  г. Волжский, ул.
+                  {copy.footerAddress[0]}
                   <br />
-                  Комсомольская, 22а
+                  {copy.footerAddress[1]}
                 </li>
                 <li>
-                  <a href="mailto:k253vo@mail.ru">k253vo@mail.ru</a>
+                  <a href={`mailto:${copy.email}`}>{copy.email}</a>
                 </li>
               </ul>
             </div>
           </div>
           <div className="footer-bottom">
-            <p>© {new Date().getFullYear()} Храм Свет Евангелия</p>
-            <p className="motto">переходи на сторону Христа</p>
+            <p>© {new Date().getFullYear()} {copy.footerName}</p>
+            <p className="motto">{copy.footerMotto}</p>
           </div>
         </div>
       </footer>

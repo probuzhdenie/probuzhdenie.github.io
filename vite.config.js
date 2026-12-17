@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -37,8 +38,43 @@ function galleryManifest() {
   };
 }
 
+function escapeHtml(text) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function copyPage() {
+  let server;
+  return {
+    name: "copy-page",
+    configureServer(devServer) {
+      server = devServer;
+    },
+    async transformIndexHtml(html) {
+      const file = path.resolve("src/copy.js");
+      const copy = server
+        ? await server.ssrLoadModule("/src/copy.js")
+        : await import(pathToFileURL(file).href);
+      return html
+        .replaceAll("__COPY_TITLE__", escapeHtml(copy.title))
+        .replaceAll("__COPY_DESCRIPTION__", escapeHtml(copy.description))
+        .replaceAll("__COPY_DESCRIPTION_JSON__", JSON.stringify(copy.description))
+        .replaceAll("__COPY_LEGAL_JSON__", JSON.stringify(copy.about[0]))
+        .replaceAll("__COPY_PASTOR_JSON__", JSON.stringify(copy.pastorName))
+        .replaceAll("__COPY_EMAIL_JSON__", JSON.stringify(copy.email))
+        .replace(
+          '<main class="static-page"></main>',
+          `<main class="static-page">\n${copy.staticPageBody()}\n    </main>`,
+        );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), galleryManifest()],
+  plugins: [react(), galleryManifest(), copyPage()],
   base: "./",
   optimizeDeps: {
     include: ["pdfjs-dist/legacy/build/pdf.mjs"],
