@@ -8,9 +8,9 @@
 
 ## Бот выпуска
 
-GitVerse Action `.gitverse/workflows/telegram-poll.yml` каждые 15 минут проверяет Telegram. Если редактор прислал PDF, Action записывает `public/data/issue.pdf`, коммитит его в `main` репозитория `probuzhdenie/probuzhdenie` и заново публикует `https://probuzhdenie.gitverse.site`. Пока новых сообщений нет, сборка не запускается.
+GitHub Action `.github/workflows/telegram-poll.yml` в репозитории `probuzhdenie/probuzhdenie.github.io` каждые 15 минут проверяет Telegram. Облачный раннер GitVerse до `api.telegram.org` не достучится, поэтому опрос остаётся на GitHub. Если редактор прислал PDF, Action записывает `public/data/issue.pdf`, кладёт файл и `bot/state.json` в `main` репозитория `probuzhdenie/probuzhdenie` на GitVerse, и GitVerse заново публикует `https://probuzhdenie.gitverse.site`. Тот же коммит обновляет `probuzhdenie.github.io`. Пока новых сообщений нет, сборка не запускается.
 
-Для этого в настройках репозитория GitVerse нужны секрет `TELEGRAM_BOT_TOKEN`, секрет `TELEGRAM_EDITOR_CODE` и переменная `TELEGRAM_ALLOWED_CHAT_IDS`. Пока токена бота нет, Action завершается без записи и без сборки.
+На GitHub для этого нужны секреты `TELEGRAM_BOT_TOKEN`, `TELEGRAM_EDITOR_CODE` и `GITVERSE_TOKEN`, а также переменная `TELEGRAM_ALLOWED_CHAT_IDS`. `GITVERSE_TOKEN` — токен GitVerse с доступом к репозиториям. Пока его нет, новый выпуск не попадёт на GitVerse.
 
 Выпуск отправляется как файл PDF, не как фото. Размер не больше 20 МБ. Новый файл заменяет `public/data/issue.pdf`.
 
