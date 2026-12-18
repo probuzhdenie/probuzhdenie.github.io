@@ -41,9 +41,12 @@ function sameState(left, right) {
 }
 
 function setOutput(key, value) {
-  const file = process.env.GITHUB_OUTPUT;
-  if (!file) return;
-  fs.appendFileSync(file, `${key}=${value}\n`);
+  const files = [...new Set(
+    [process.env.GITHUB_OUTPUT, process.env.GITVERSE_OUTPUT].filter(Boolean),
+  )];
+  for (const file of files) {
+    fs.appendFileSync(file, `${key}=${value}\n`);
+  }
 }
 
 export async function runPoll({

@@ -1,8 +1,8 @@
 name: Check Telegram for a newspaper issue
 
+# The scheduled poll runs on GitVerse. A second cron would take Telegram
+# updates away from the site at probuzhdenie.gitverse.site.
 on:
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
