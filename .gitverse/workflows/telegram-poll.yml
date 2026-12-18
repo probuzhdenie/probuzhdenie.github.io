@@ -51,7 +51,8 @@ jobs:
             echo "TELEGRAM_BOT_TOKEN is not configured."
             exit 0
           fi
-          node bot/poll.js
+          curl -4 -sS -o /dev/null -w "telegram api: %{http_code} %{remote_ip}\n" --connect-timeout 10 --max-time 20 https://api.telegram.org/ || echo "telegram api: unreachable"
+          NODE_OPTIONS=--dns-result-order=ipv4first node bot/poll.js
 
       - name: Commit the issue
         if: success() && steps.result.outputs.status != 'idle'

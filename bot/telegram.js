@@ -44,8 +44,8 @@ async function call(url, options, fetchImpl, what) {
     let res;
     try {
       res = await fetchImpl(url, options);
-    } catch {
-      throw new Error(`Telegram ${what} failed`);
+    } catch (err) {
+      throw new Error(networkFailure(what, err, url));
     }
     if (res.status !== 429 || attempt === 2) return res;
     const data = await readJson(res);
@@ -72,6 +72,21 @@ async function readJson(res) {
   } catch {
     return null;
   }
+}
+
+function networkFailure(what, err, url) {
+  const token = tokenFromUrl(url);
+  const detail = [err?.cause?.code, err?.cause?.message, err?.message]
+    .filter(Boolean)
+    .join(': ');
+  const safe = token ? detail.split(token).join('[redacted]') : detail;
+  return safe ? `Telegram ${what} failed: ${safe}` : `Telegram ${what} failed`;
+}
+
+function tokenFromUrl(url) {
+  const href = String(url);
+  const match = /\/bot([^/]+)\//.exec(href) || /\/file\/bot([^/]+)\//.exec(href);
+  return match?.[1] || '';
 }
 
 function telegramError(status, data, what, token) {
